@@ -1,0 +1,830 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>PILOT AI | Autonomous Mission Control</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<script src="https://cdn.tailwindcss.com"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+
+<style>
+/* --- CORE STYLES --- */
+body {
+  font-family: Inter, sans-serif;
+  background: radial-gradient(1200px 600px at 20% -10%, #0f172a, #020617 65%);
+  color: #e5e7eb;
+}
+
+.card {
+  background: rgba(255,255,255,0.05);
+  backdrop-filter: blur(24px);
+  border: 1px solid rgba(255,255,255,0.1);
+  border-radius: 20px;
+  padding: 24px;
+  transition: all 0.3s ease;
+}
+
+/* --- ANIMATIONS & VISUALS --- */
+.bar-bg { background: rgba(255,255,255,0.1); height: 8px; border-radius: 999px; overflow: hidden; }
+.bar-fill { height: 100%; border-radius: 999px; transition: width 1s cubic-bezier(0.4, 0, 0.2, 1); }
+
+.badge {
+  padding: 4px 10px; border-radius: 6px; font-size: 11px;
+  font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase;
+  transition: all 0.3s ease;
+}
+
+.glow-active { box-shadow: 0 0 40px rgba(99, 102, 241, 0.4); border-color: rgba(99, 102, 241, 0.6); }
+
+.tool-active {
+  background-color: #6366f1 !important; color: white !important;
+  box-shadow: 0 0 15px rgba(99, 102, 241, 0.6); transform: translateY(-2px);
+}
+
+/* Reticle Animation */
+.reticle-spin { animation: spin-slow 4s linear infinite; }
+@keyframes spin-slow { 100% { transform: rotate(360deg); } }
+.reticle-lock { animation: lock-on 0.5s ease-out forwards; }
+@keyframes lock-on { 0% { transform: scale(1.5); opacity: 0.5; } 100% { transform: scale(1); opacity: 1; } }
+
+/* Report Text Typography */
+.report-text { font-family: 'JetBrains Mono', monospace; line-height: 1.6; }
+
+/* Progress Animation */
+@keyframes load { 0% { width: 0; } 100% { width: 100%; } }
+.animate-load { animation: load 3s ease-out forwards; }
+</style>
+</head>
+
+<body>
+
+<section class="max-w-7xl mx-auto px-6 pt-10 pb-6 flex justify-between items-end border-b border-slate-800/50">
+  <div>
+    <h1 class="text-4xl font-extrabold tracking-tight text-white">🧠 PILOT AI <span class="text-indigo-500">v4.1</span></h1>
+    <p class="mt-2 text-slate-400 text-sm">Autonomous Kepler Identification & Decision Intelligence</p>
+  </div>
+  <div class="text-right hidden md:block">
+    <div class="text-xs text-slate-500 font-mono mb-1">SYSTEM UPTIME: <span id="uptime">00:00:00</span></div>
+    <div class="flex items-center justify-end space-x-4">
+      <div class="flex items-center text-xs text-slate-300"><span class="status-dot bg-green-glow"></span>ARCHIVE ONLINE</div>
+      <div class="flex items-center text-xs text-slate-300"><span class="status-dot bg-green-glow"></span>JWST LINKED</div>
+    </div>
+  </div>
+</section>
+
+<section class="max-w-7xl mx-auto px-6 grid grid-cols-1 lg:grid-cols-12 gap-6 mt-8 pb-20">
+
+<div class="lg:col-span-4 space-y-5">
+
+  <div class="card border-indigo-500/20 relative overflow-hidden group">
+    <div class="absolute top-0 left-0 w-1 h-full bg-indigo-500"></div>
+    <h2 class="text-lg font-semibold mb-4 flex items-center">
+      <span class="material-icons text-indigo-400 mr-2 text-sm">radar</span> 
+      Mission Control
+    </h2>
+    
+    <button onclick="runSingleMission()" id="btnSingle" class="w-full py-3 bg-slate-800 hover:bg-slate-700 transition rounded-xl font-bold border border-slate-700 flex items-center justify-center gap-2 mb-3">
+      <span class="material-icons text-sm">search</span> SCAN ONCE
+    </button>
+
+    <button onclick="toggleStream()" id="btnStream" class="w-full py-4 bg-indigo-600 hover:bg-indigo-500 transition rounded-xl font-bold shadow-lg shadow-indigo-900/20 flex items-center justify-center gap-2 group-hover:scale-[1.02]">
+      <span class="material-icons text-sm">autorenew</span> START AUTO-STREAM
+    </button>
+
+    <div class="mt-4 grid grid-cols-2 gap-2 text-xs">
+        <div class="bg-slate-800/50 p-2 rounded border border-slate-700">
+            <div class="text-slate-500 mb-1">Observatory</div>
+            <div id="obsStatus" class="font-mono text-white">--</div>
+        </div>
+        <div class="bg-slate-800/50 p-2 rounded border border-slate-700">
+            <div class="text-slate-500 mb-1">Conditions</div>
+            <div id="weatherStatus" class="font-mono text-white">--</div>
+        </div>
+    </div>
+  </div>
+
+  <div class="card flex flex-col items-center justify-center min-h-[260px] relative overflow-hidden">
+    <div class="absolute top-4 left-6 text-xs font-bold text-slate-500 uppercase tracking-widest">Target Visual</div>
+    
+    <div id="planetVisual" class="rounded-full shadow-2xl transition-all duration-1000 ease-in-out relative z-10"
+         style="width: 100px; height: 100px; background: #1e293b; box-shadow: inset -20px -20px 50px rgba(0,0,0,0.8);"></div>
+    <div id="atmVisual" class="absolute rounded-full transition-all duration-1000 pointer-events-none z-0"
+         style="border: 1px solid rgba(255,255,255,0.05);"></div>
+
+    <div id="reticleOverlay" class="absolute inset-0 z-20 flex items-center justify-center opacity-0 transition-opacity duration-500 pointer-events-none">
+        <div id="reticleRing" class="w-32 h-32 border border-red-500/60 rounded-full absolute transition-all duration-500"></div>
+        <div class="w-40 h-[1px] bg-red-500/40 absolute"></div>
+        <div class="h-40 w-[1px] bg-red-500/40 absolute"></div>
+        <div id="reticleText" class="absolute mt-20 text-[10px] font-mono text-red-500 tracking-widest bg-black/50 px-1">ACQUIRING</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="flex justify-between items-center mb-4">
+        <h3 class="font-semibold text-sm text-slate-300">Target Telemetry</h3>
+        <span id="targetID" class="badge bg-slate-800 text-indigo-400">NO TARGET</span>
+    </div>
+    <div id="planetData" class="font-mono text-xs text-slate-400 space-y-2 bg-slate-900/50 p-3 rounded-lg border border-slate-800 min-h-[120px]">
+        <div class="flex items-center justify-center h-full opacity-30">System Idle...</div>
+    </div>
+  </div>
+
+</div>
+
+<div class="lg:col-span-5 space-y-5">
+
+  <div class="card border-indigo-500/30 bg-slate-900/80 shadow-2xl shadow-black/50">
+    <div class="flex justify-between items-center mb-3">
+      <h3 class="font-semibold text-indigo-400 text-sm flex items-center gap-2">
+        <span class="material-icons text-sm">terminal</span> Reasoning Stream
+      </h3>
+      <span id="agentStatus" class="badge bg-slate-800 text-slate-500">IDLE</span>
+    </div>
+
+    <div class="flex flex-wrap gap-2 mb-4 px-1">
+      <div id="tool-kepler" class="badge bg-slate-800 text-slate-600 border border-slate-700">Kepler DB</div>
+      <div id="tool-obs" class="badge bg-slate-800 text-slate-600 border border-slate-700">Obs. Selector</div>
+      <div id="tool-spec" class="badge bg-slate-800 text-slate-600 border border-slate-700">Spectroscopy</div>
+      <div id="tool-model" class="badge bg-slate-800 text-slate-600 border border-slate-700">Exo-Model</div>
+    </div>
+
+    <div id="thoughtTerminal" class="h-48 font-mono text-xs text-green-400/90 overflow-y-auto pr-2 space-y-1 scrollbar-thin scrollbar-thumb-slate-700 scrollbar-track-transparent">
+      <div class="text-slate-600 border-l-2 border-slate-700 pl-2">System initialized. Waiting for command...</div>
+    </div>
+  </div>
+
+  <div id="decisionCard" class="card relative overflow-hidden transition-all duration-500 opacity-60 grayscale">
+    <div class="absolute -right-10 -top-10 w-32 h-32 bg-indigo-500/20 blur-3xl rounded-full"></div>
+    
+    <h2 class="text-sm font-semibold text-slate-400 uppercase tracking-widest mb-1">Final Classification</h2>
+    <div id="finalDecision" class="text-3xl font-extrabold text-white tracking-tight mb-4">WAITING...</div>
+
+    <div class="mb-4">
+      <div class="flex justify-between text-xs mb-1 text-slate-400">
+        <span>AI Confidence Score</span>
+        <span id="confText" class="font-bold text-white">0%</span>
+      </div>
+      <div class="bar-bg bg-slate-800">
+        <div id="confBar" class="bar-fill bg-indigo-500" style="width:0%"></div>
+      </div>
+    </div>
+
+    <div class="mt-4 pt-4 border-t border-slate-700/50">
+        <div class="text-xs text-slate-500">Recommended Action</div>
+        <div id="repAction" class="text-sm font-medium text-indigo-300 mt-1">--</div>
+    </div>
+  </div>
+
+  <div id="actionProtocolCard" class="card bg-slate-900/90 border-t-4 border-t-slate-700 hidden transform transition-all duration-500">
+    <div class="flex items-center justify-between mb-3">
+        <div class="text-[10px] font-bold uppercase tracking-widest text-slate-400">Agent Action Protocol</div>
+        <span id="protocolBadge" class="badge bg-slate-700 text-white">STANDBY</span>
+    </div>
+
+    <div class="flex items-center gap-4">
+        <div id="protocolIconBg" class="p-3 bg-slate-800 rounded-full transition-colors duration-500">
+            <span id="protocolIcon" class="material-icons text-slate-400 text-2xl">hourglass_empty</span>
+        </div>
+        <div>
+            <h3 id="protocolTitle" class="text-lg font-bold text-white">Awaiting Directive</h3>
+            <p id="protocolDesc" class="text-xs text-slate-400">System idle.</p>
+        </div>
+    </div>
+    
+    <div class="mt-3 pt-3 border-t border-slate-700/50 flex justify-between text-xs text-slate-500 font-mono">
+        <span id="protocolReason">Reason: --</span>
+        <span id="protocolAuth">Auth: AUTONOMOUS</span>
+    </div>
+
+    <div class="w-full bg-slate-800 h-1.5 mt-3 rounded-full overflow-hidden">
+        <div id="protocolBar" class="bg-indigo-500 h-full w-0"></div>
+    </div>
+  </div>
+
+</div>
+
+<div class="lg:col-span-3 space-y-5">
+  
+  <div id="ephemerisCard" class="card border-l-4 border-l-emerald-500">
+    <div class="flex justify-between items-center mb-3">
+        <h3 class="font-semibold text-sm text-white flex items-center">
+          <span class="material-icons text-sm mr-2 text-emerald-400">explore</span> Navigation
+        </h3>
+        <span id="telState" class="text-[9px] font-mono text-slate-500 animate-pulse">STANDBY</span>
+    </div>
+
+    <div class="space-y-3 font-mono text-[10px]">
+        <div class="bg-slate-800/50 p-2 rounded border border-slate-700/50">
+            <div class="text-slate-500 mb-1">Ephemeris Solution</div>
+            <div class="flex justify-between text-indigo-200">
+                <span>Period (P):</span> <span id="ephPeriod" class="text-white">--</span>
+            </div>
+            <div class="flex justify-between text-indigo-200">
+                <span>Epoch (T0):</span> <span id="ephT0" class="text-white">--</span>
+            </div>
+            <div class="flex justify-between text-indigo-200">
+                <span>Depth:</span> <span id="ephDepth" class="text-white">--</span>
+            </div>
+        </div>
+
+        <div class="bg-slate-800/50 p-2 rounded border border-slate-700/50">
+            <div class="text-slate-500 mb-1">Observation Window</div>
+            <div class="flex justify-between text-indigo-200">
+                <span>Next Start:</span> <span id="ephStart" class="text-emerald-400">--</span>
+            </div>
+            <div class="flex justify-between text-indigo-200">
+                <span>Integration:</span> <span id="ephDur" class="text-white">--</span>
+            </div>
+        </div>
+
+        <div class="bg-slate-800/50 p-2 rounded border border-slate-700/50">
+            <div class="text-slate-500 mb-1">Coordinates (J2000)</div>
+            <div class="flex justify-between text-indigo-200">
+                <span>RA:</span> <span id="telRA" class="text-white">--</span>
+            </div>
+            <div class="flex justify-between text-indigo-200">
+                <span>DEC:</span> <span id="telDec" class="text-white">--</span>
+            </div>
+        </div>
+    </div>
+  </div>
+
+  <div class="card relative overflow-hidden">
+    <div class="flex justify-between items-center mb-2">
+      <h3 class="font-semibold text-sm text-slate-300">📉 Photometry (Transit)</h3>
+      <span class="text-[9px] font-mono text-slate-500">NORMALIZED FLUX</span>
+    </div>
+    
+    <div class="relative h-20 w-full bg-slate-900/50 rounded border border-slate-700/50">
+      <canvas id="lightCurveCanvas" class="w-full h-full"></canvas>
+      <div id="scanLine" class="absolute top-0 bottom-0 w-[1px] bg-emerald-500/50 shadow-[0_0_10px_#10b981] hidden"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3 class="font-semibold text-sm text-slate-300 mb-4">Spectrum Breakdown</h3>
+    <div class="space-y-4">
+        <div>
+            <div class="flex justify-between text-xs text-slate-400 mb-1"><span>Atmosphere</span><span id="valAtm">0.00</span></div>
+            <div class="bar-bg"><div id="atmBar" class="bar-fill bg-indigo-500" style="width:0%"></div></div>
+        </div>
+        <div>
+            <div class="flex justify-between text-xs text-slate-400 mb-1"><span>Water (H₂O)</span><span id="valH2o">0.00</span></div>
+            <div class="bar-bg"><div id="h2oBar" class="bar-fill bg-sky-500" style="width:0%"></div></div>
+        </div>
+        <div>
+            <div class="flex justify-between text-xs text-slate-400 mb-1"><span>Hydrogen (H₂)</span><span id="valH2">0.00</span></div>
+            <div class="bar-bg"><div id="h2Bar" class="bar-fill bg-purple-500" style="width:0%"></div></div>
+        </div>
+    </div>
+  </div>
+
+  <div id="reportCard" class="card border-l-4 border-l-indigo-500">
+    <div class="flex justify-between items-center mb-3">
+      <h3 class="font-semibold text-sm text-white flex items-center">
+        <span class="material-icons text-sm mr-2 text-indigo-400">description</span> Report
+      </h3>
+      <button onclick="exportMissionData()" class="text-[10px] bg-indigo-500/20 hover:bg-indigo-500/40 text-indigo-300 px-2 py-1 rounded border border-indigo-500/30 transition flex items-center gap-1 group">
+        <span class="material-icons text-[10px] group-hover:scale-110 transition-transform">download</span> EXPORT
+      </button>
+    </div>
+    <div id="reportContent" class="text-xs text-slate-400 report-text space-y-3">
+      <p class="italic text-slate-600">Awaiting data...</p>
+    </div>
+  </div>
+
+  <div class="card h-48 flex flex-col">
+    <div class="flex justify-between items-center mb-2">
+        <h3 class="font-semibold text-sm text-slate-300">Session Memory</h3>
+        <button onclick="clearMemory()" class="text-[10px] text-slate-500 hover:text-red-400 uppercase font-bold tracking-wider">Clear</button>
+    </div>
+    <div id="memoryLog" class="flex-1 overflow-y-auto text-xs font-mono space-y-2 pr-1 text-slate-400 scrollbar-thin scrollbar-thumb-slate-700"></div>
+  </div>
+
+</div>
+
+</section>
+
+<script>
+// ==========================================
+//  INTEGRATED AGENT LOGIC
+// ==========================================
+
+const rand = (min,max,d=2) => +(Math.random()*(max-min)+min).toFixed(d);
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+
+let isStreamActive = false; 
+let AGENT_MEMORY = JSON.parse(localStorage.getItem("exo_agent_memory")) || [];
+
+// Init Memory on Load
+window.onload = function() { renderMemoryLog(); };
+
+function saveMemory(entry){
+  AGENT_MEMORY.unshift(entry); 
+  if(AGENT_MEMORY.length > 50) AGENT_MEMORY.pop(); 
+  localStorage.setItem("exo_agent_memory", JSON.stringify(AGENT_MEMORY));
+  renderMemoryLog();
+}
+
+function clearMemory() {
+    AGENT_MEMORY = [];
+    localStorage.removeItem("exo_agent_memory");
+    renderMemoryLog();
+}
+
+function renderMemoryLog() {
+    const logContainer = document.getElementById('memoryLog');
+    if(!logContainer) return;
+    logContainer.innerHTML = AGENT_MEMORY.map(e => 
+        `<div><span class="text-indigo-400">${e.time}</span>: ${e.decision} <span class="text-xs text-slate-500">(${Math.round(e.confidence*100)}%)</span></div>`
+    ).join("");
+}
+
+// =====================
+// LIGHT CURVE RENDERER
+// =====================
+function drawLightCurve(depth) {
+    const canvas = document.getElementById('lightCurveCanvas');
+    const ctx = canvas.getContext('2d');
+    const scanLine = document.getElementById('scanLine');
+    
+    canvas.width = canvas.offsetWidth;
+    canvas.height = canvas.offsetHeight;
+    const w = canvas.width;
+    const h = canvas.height;
+
+    ctx.clearRect(0, 0, w, h);
+    scanLine.style.display = 'block';
+    scanLine.style.left = '0%';
+
+    const baseLine = h * 0.2; 
+    const dipDepth = (depth / 20000) * (h * 0.6); 
+    
+    const points = [];
+    for(let i = 0; i <= w; i+=2) {
+        let y = baseLine;
+        const transitStart = w * 0.3;
+        const transitEnd = w * 0.7;
+        
+        if (i > transitStart && i < transitEnd) {
+            const mid = (transitStart + transitEnd) / 2;
+            const dist = Math.abs(i - mid);
+            const width = (transitEnd - transitStart) / 2;
+            const curve = 1 - Math.pow(dist/width, 4); 
+            y += (curve * dipDepth);
+        }
+        y += (Math.random() - 0.5) * 3;
+        points.push({x: i, y: y});
+    }
+
+    let currentPoint = 0;
+    function animate() {
+        if(currentPoint >= points.length) return;
+        ctx.beginPath();
+        ctx.strokeStyle = '#6366f1'; 
+        ctx.lineWidth = 2;
+        
+        if(currentPoint > 0) {
+            ctx.moveTo(points[currentPoint-1].x, points[currentPoint-1].y);
+            ctx.lineTo(points[currentPoint].x, points[currentPoint].y);
+        }
+        ctx.stroke();
+        scanLine.style.left = points[currentPoint].x + 'px';
+        currentPoint += 2; // Speed up drawing
+        requestAnimationFrame(animate);
+    }
+    animate();
+}
+
+// =====================
+// EPHEMERIS & CALIBRATION
+// =====================
+async function simulateEphemerisCalculation(targetP) {
+    const elPeriod = document.getElementById('ephPeriod');
+    const elT0 = document.getElementById('ephT0');
+    const elDepth = document.getElementById('ephDepth');
+    const elStart = document.getElementById('ephStart');
+    const elDur = document.getElementById('ephDur');
+    
+    document.getElementById('telState').innerText = "SOLVING EPHEMERIS...";
+    document.getElementById('telState').className = "text-indigo-400 animate-pulse font-mono text-[9px]";
+    
+    for(let i=0; i<12; i++) {
+        elPeriod.innerText = rand(0.5, 30, 4) + " days";
+        elT0.innerText = rand(2459000, 2460000, 2) + " BJD";
+        elDepth.innerText = rand(100, 5000, 0) + " ppm";
+        await sleep(100);
+    }
+    
+    elPeriod.innerText = targetP.period + " days";
+    elT0.innerText = targetP.t0 + " BJD";
+    elDepth.innerText = targetP.depth + " ppm";
+    
+    const nextDate = new Date();
+    nextDate.setDate(nextDate.getDate() + Math.floor(rand(1, 30)));
+    nextDate.setHours(Math.floor(rand(0, 23)), Math.floor(rand(0, 59)));
+    const startStr = nextDate.toLocaleString('en-US', { 
+        month: 'short', day: 'numeric', 
+        hour: 'numeric', minute:'2-digit', hour12: true, timeZone: 'UTC' 
+    }) + " UTC";
+    
+    const duration = rand(2.0, 7.5, 1);
+    elStart.innerText = startStr;
+    elDur.innerText = duration + " Hours";
+
+    elPeriod.className = "text-emerald-400 font-bold";
+    elT0.className = "text-emerald-400 font-bold";
+    elDepth.className = "text-emerald-400 font-bold";
+    await sleep(500); 
+}
+
+async function performTelescopeCalibration(obsName) {
+    const reticle = document.getElementById('reticleOverlay');
+    const text = document.getElementById('reticleText');
+    
+    reticle.classList.remove('opacity-0');
+    
+    text.innerText = "SLEWING";
+    text.className = "absolute mt-20 text-[10px] font-mono text-red-500 tracking-widest bg-black/50 px-1 animate-pulse";
+    document.getElementById('telState').innerText = "SLEWING >> " + obsName.split(' ')[0].toUpperCase();
+    document.getElementById('telState').className = "text-red-400 animate-pulse font-mono text-[9px]";
+    
+    for(let i=0; i<10; i++) {
+        document.getElementById('telRA').innerText = `${Math.floor(Math.random()*24)}h ${Math.floor(Math.random()*60)}m`;
+        document.getElementById('telDec').innerText = `${Math.random()>0.5?'+':'-'}${Math.floor(Math.random()*90)}°`;
+        await sleep(150);
+    }
+
+    text.innerText = "LOCKED";
+    text.className = "absolute mt-20 text-[10px] font-mono text-emerald-500 tracking-widest bg-black/50 px-1";
+    document.getElementById('telState').innerText = "TRACKING STABLE";
+    document.getElementById('telState').className = "text-emerald-400 font-mono text-[9px]";
+    
+    await sleep(600);
+    reticle.classList.add('opacity-0');
+}
+
+// =====================
+// ACTION PROTOCOL
+// =====================
+function triggerActionProtocol(decision, type) {
+    const card = document.getElementById('actionProtocolCard');
+    const title = document.getElementById('protocolTitle');
+    const desc = document.getElementById('protocolDesc');
+    const icon = document.getElementById('protocolIcon');
+    const iconBg = document.getElementById('protocolIconBg');
+    const badge = document.getElementById('protocolBadge');
+    const bar = document.getElementById('protocolBar');
+    const reason = document.getElementById('protocolReason');
+    
+    card.classList.remove('hidden');
+    bar.classList.remove('animate-load');
+    void bar.offsetWidth; 
+
+    // CONFIGS
+    let config = {
+        color: "#94a3b8", icon: "help", title: "Analyzing...", 
+        desc: "Processing...", badge: "UNKNOWN", reason: "Evaluating...",
+        bgBadge: "bg-slate-600", bgIcon: "bg-slate-500/10", textIcon: "text-slate-400", barColor: "bg-slate-500"
+    };
+
+    switch(type) {
+        case 'HABITABLE':
+            config = {
+                color: "#10b981", icon: "satellite_alt", title: "Priority Uplink Established", 
+                desc: "Habitable candidate confirmed. Negotiating Deep Space Network bandwidth.",
+                badge: "PRIORITY ALPHA", reason: "Bio-signature > 80%",
+                bgBadge: "bg-emerald-600", bgIcon: "bg-emerald-500/10", textIcon: "text-emerald-400", barColor: "bg-emerald-500"
+            };
+            break;
+        case 'SECONDARY':
+            config = {
+                color: "#c084fc", icon: "auto_awesome", title: "Secondary Survey Queued", 
+                desc: "Anomalous gas giant features detected. Flagging for review.",
+                badge: "SCIENTIFIC INTEREST", reason: "Rare Atmospheric comp.",
+                bgBadge: "bg-purple-600", bgIcon: "bg-purple-500/10", textIcon: "text-purple-400", barColor: "bg-purple-500"
+            };
+            break;
+        case 'NOISE':
+            config = {
+                color: "#22d3ee", icon: "build_circle", title: "Recalibrating Sensors", 
+                desc: "Signal-to-noise ratio low. Autonomously increasing sensor gain.",
+                badge: "SELF-REPAIR", reason: "SNR < 5.0",
+                bgBadge: "bg-cyan-600", bgIcon: "bg-cyan-500/10", textIcon: "text-cyan-400", barColor: "bg-cyan-500"
+            };
+            break;
+        default:
+            config = {
+                color: "#f59e0b", icon: "save_as", title: "Archiving Candidate", 
+                desc: "Standard barren planet. Logging to Exoplanet Archive.",
+                badge: "STANDARD LOG", reason: "No Biosignatures",
+                bgBadge: "bg-amber-600", bgIcon: "bg-amber-500/10", textIcon: "text-amber-400", barColor: "bg-amber-500"
+            };
+    }
+
+    card.style.borderColor = config.color;
+    title.innerText = config.title;
+    desc.innerText = config.desc;
+    icon.innerText = config.icon;
+    icon.className = `material-icons text-2xl ${config.textIcon}`;
+    iconBg.className = `p-3 rounded-full ${config.bgIcon}`;
+    badge.innerText = config.badge;
+    badge.className = `badge text-white ${config.bgBadge}`;
+    bar.className = `h-full w-full animate-load ${config.barColor}`;
+    reason.innerText = `Reason: ${config.reason}`;
+}
+
+// =====================
+// VISUALS & UPDATE
+// =====================
+function updateVisuals(data, ephDepth) {
+    if(!data) return;
+    const p = document.getElementById('planetVisual');
+    const size = Math.min(160, Math.max(60, data.radius * 30));
+    let hue = 240 - ((data.temp - 200) / 1000) * 240; 
+    hue = Math.max(0, Math.min(240, hue));
+    
+    p.style.width = `${size}px`; p.style.height = `${size}px`;
+    p.style.background = `radial-gradient(circle at 30% 30%, hsl(${hue}, 70%, 60%), hsl(${hue}, 80%, 20%))`;
+    
+    const dataHtml = Object.entries(data).map(([k,v]) => 
+        `<div class="flex justify-between border-b border-slate-800 pb-1"><span>${k}</span><span class="text-white">${v}</span></div>`
+    ).join('');
+    document.getElementById('planetData').innerHTML = dataHtml;
+
+    const safeAtm = data.atm_signal !== undefined ? data.atm_signal : rand(0.1, 0.9);
+    const safeH2o = data.h2o_signal !== undefined ? data.h2o_signal : rand(0.0, 0.8);
+    const safeH2  = data.h2_frac !== undefined ? data.h2_frac : rand(0.0, 0.5);
+
+    document.getElementById('atmBar').style.width = (safeAtm * 100) + "%";
+    document.getElementById('h2oBar').style.width = (safeH2o * 100) + "%";
+    document.getElementById('h2Bar').style.width = (safeH2 * 100) + "%";
+    document.getElementById('valAtm').innerText = safeAtm;
+    document.getElementById('valH2o').innerText = safeH2o;
+    document.getElementById('valH2').innerText = safeH2;
+
+    // DRAW LIGHT CURVE
+    drawLightCurve(ephDepth);
+}
+
+// =====================
+// EXECUTION LOOP
+// =====================
+async function runSingleMission() {
+    if(isStreamActive) return;
+    await executeMissionCycle();
+}
+
+async function toggleStream() {
+    isStreamActive = !isStreamActive;
+    const btn = document.getElementById('btnStream');
+    if(isStreamActive) {
+        btn.innerHTML = `<span class="material-icons text-sm animate-spin">autorenew</span> STOP AUTO-STREAM`;
+        btn.classList.add('bg-red-600', 'hover:bg-red-500');
+        btn.classList.remove('bg-indigo-600', 'hover:bg-indigo-500');
+        runAutonomousLoop();
+    } else {
+        btn.innerHTML = `<span class="material-icons text-sm">autorenew</span> START AUTO-STREAM`;
+        btn.classList.remove('bg-red-600', 'hover:bg-red-500');
+        btn.classList.add('bg-indigo-600', 'hover:bg-indigo-500');
+    }
+}
+
+async function runAutonomousLoop() {
+    while(isStreamActive) {
+        await executeMissionCycle();
+        if(!isStreamActive) break;
+        await logThought("Action protocol executing...", null);
+        await sleep(5000); 
+        if(isStreamActive) resetUIForNextRun();
+    }
+}
+
+async function executeMissionCycle() {
+    try {
+        const term = document.getElementById('thoughtTerminal');
+        term.innerHTML = ''; 
+        document.getElementById('decisionCard').classList.add('opacity-60', 'grayscale');
+        document.getElementById('decisionCard').classList.remove('glow-active');
+        document.getElementById('actionProtocolCard').classList.add('hidden');
+        document.getElementById('reportContent').innerHTML = '<p class="italic text-slate-600">Analyzing incoming telemetry...</p>';
+        
+        // Reset Ephemeris visuals
+        document.getElementById('ephPeriod').className = "text-white";
+        document.getElementById('ephPeriod').innerText = "--";
+        document.getElementById('ephT0').className = "text-white";
+        document.getElementById('ephT0').innerText = "--";
+        document.getElementById('ephStart').innerText = "--";
+        document.getElementById('ephDur').innerText = "--";
+        document.getElementById('telRA').innerText = "--";
+        document.getElementById('telDec').innerText = "--";
+        
+        // 1. SCAN
+        document.getElementById('agentStatus').innerText = "SCANNING";
+        document.getElementById('agentStatus').className = "badge bg-indigo-600 text-white animate-pulse";
+        
+        await logThought("Connecting to Kepler Archive...", "tool-kepler");
+        await sleep(600);
+        const candidateId = "KOI-" + Math.floor(rand(100, 9000, 0));
+        await logThought(`Candidate Locked: ${candidateId}`, "tool-kepler");
+        document.getElementById('targetID').innerText = candidateId;
+        
+        // 2. OBSERVATORY
+        await logThought("Checking visibility conditions...", "tool-obs");
+        await sleep(500);
+        const weather = Math.random() > 0.3 ? "CLEAR" : "CLOUDY";
+        let observatory = weather === "CLEAR" ? "Keck Observatory" : "JWST (Space)";
+        
+        document.getElementById('weatherStatus').innerText = weather;
+        document.getElementById('weatherStatus').className = weather === "CLEAR" ? "font-mono text-emerald-400" : "font-mono text-red-400";
+        document.getElementById('obsStatus').innerText = observatory;
+        await logThought(`Routing to ${observatory}.`, "tool-obs");
+
+        // 3. EPHEMERIS
+        const orbParams = {
+            period: rand(0.5, 50, 4),
+            t0: rand(2459800, 2459900, 2),
+            depth: rand(100, 20000, 0)
+        };
+        await logThought("Calculating transit ingress window...", "tool-eph");
+        await simulateEphemerisCalculation(orbParams);
+
+        // 4. SLEW
+        await logThought("Uploading coordinates to telescope...", "tool-obs");
+        await performTelescopeCalibration(observatory);
+        await logThought("Fine guidance locked. Integration started.", "tool-obs");
+        
+        // 5. DATA
+        const payload = {
+            radius: rand(0.8, 3.5),
+            temp: rand(200, 1200, 0),
+            atm_signal: rand(0.1, 0.95),
+            h2_frac: rand(0.0, 0.5),
+            h2o_signal: rand(0.0, 0.8),
+            mass: rand(0.5, 10)
+        };
+        // pass depth to visualizer
+        updateVisuals(payload, orbParams.depth);
+        
+        // 6. ANALYZE
+        await runAnalysis(payload);
+
+    } catch(e) {
+        console.error(e);
+        await logThought("CRITICAL ERROR: " + e.message, null);
+    }
+}
+
+async function runAnalysis(payload) {
+    document.getElementById('agentStatus').innerText = "ANALYZING";
+    document.getElementById('agentStatus').className = "badge bg-emerald-600 text-white animate-pulse";
+
+    await logThought("Ingesting spectral telemetry...", "tool-spec");
+    await sleep(500);
+    
+    if(payload.atm_signal < 0.3) await logThought("Warning: High signal-to-noise ratio.", "tool-model");
+    else if (payload.h2o_signal > 0.4) await logThought("Strong water absorption bands detected.", "tool-model");
+
+    await logThought("Running classification inference...", "tool-model");
+    await sleep(800);
+
+    const decisionData = determineAgentAction(payload);
+    renderDecision(decisionData, payload);
+}
+
+// --- LOGGING ---
+async function logThought(msg, toolId) {
+    const term = document.getElementById('thoughtTerminal');
+    if(!term) return;
+
+    document.querySelectorAll('.badge').forEach(b => b.classList.remove('tool-active'));
+    if(toolId) document.getElementById(toolId)?.classList.add('tool-active');
+
+    const line = document.createElement('div');
+    line.className = "mb-1 opacity-0 transition-opacity duration-300";
+    line.innerHTML = `<span class="text-slate-500 mr-2">[${new Date().toLocaleTimeString().split(' ')[0]}]</span> > ${msg}`;
+    term.appendChild(line);
+    
+    requestAnimationFrame(() => line.classList.remove('opacity-0'));
+    term.scrollTop = term.scrollHeight;
+    await sleep(200);
+}
+
+// --- DECISION LOGIC ---
+function determineAgentAction(p) {
+    const eventRoll = Math.random();
+    // Logic: Return Decision, Confidence, Type, AND Action String
+    if(eventRoll < 0.05) return { 
+        decision: "Signal Glitch Detected", confidence: 0.12, type: "GLITCH", 
+        action: "Action: Purging Data Buffer" 
+    };
+    if(eventRoll < 0.10) return { 
+        decision: "High Sensor Noise", confidence: 0.34, type: "NOISE", 
+        action: "Action: Recalibrating Sensors" 
+    };
+    
+    let score = 0;
+    if(p.temp > 200 && p.temp < 450) score += 1;
+    if(p.h2o_signal > 0.3) score += 1;
+    if(p.radius < 2.2) score += 1;
+    if(p.atm_signal > 0.5) score += 0.5;
+
+    let isHabitable = score >= 2;
+    let isSecondary = !isHabitable && p.atm_signal > 0.7; 
+
+    if(isHabitable) return { 
+        decision: "Habitable Candidate", confidence: 0.85 + (Math.random() * 0.14), type: "HABITABLE",
+        action: "Priority: Request JWST Deep Field"
+    };
+    else if (isSecondary) return { 
+        decision: "Anomalous Gas Giant", confidence: 0.75 + (Math.random() * 0.15), type: "SECONDARY",
+        action: "Action: Queue Secondary Survey"
+    };
+    else return { 
+        decision: "Uninhabitable / Barren", confidence: 0.90 + (Math.random() * 0.09), type: "STANDARD",
+        action: "Action: Archive to Database"
+    };
+}
+
+function renderDecision(d, payload) {
+    document.getElementById('agentStatus').innerText = "COMPLETE";
+    document.getElementById('agentStatus').className = "badge bg-slate-700 text-slate-400";
+    
+    const card = document.getElementById('decisionCard');
+    card.classList.remove('opacity-60', 'grayscale');
+    card.classList.add('glow-active');
+    
+    document.getElementById('finalDecision').innerText = d.decision;
+    document.getElementById('confText').innerText = (d.confidence * 100).toFixed(1) + "%";
+    document.getElementById('confBar').style.width = (d.confidence * 100) + "%";
+    document.getElementById('repAction').innerText = d.action; // Restored Text
+    
+    saveMemory({time: new Date().toLocaleTimeString(), decision: d.decision, confidence: d.confidence});
+    triggerActionProtocol(d.decision, d.type);
+    generateScientificReport(payload, d.decision, d.confidence);
+}
+
+function generateScientificReport(p, decision, confidence) {
+    const reportDiv = document.getElementById('reportContent');
+    let planetType = p.radius < 1.6 ? "Terrestrial (Rocky)" : p.radius < 2.5 ? "Super-Earth" : "Gas Giant";
+    let analysisText = p.temp > 800 ? `Surface temp (${p.temp}K) exceeds habitable limits.` : `Temp (${p.temp}K) supports liquid water.`;
+    reportDiv.innerHTML = `<div class="mb-2"><strong class="text-slate-200">Class:</strong> <span class="text-indigo-300">${planetType}</span></div><div class="mb-2"><strong class="text-slate-200">Analysis:</strong> ${analysisText}</div>`;
+}
+
+function exportMissionData() {
+    const targetID = document.getElementById('targetID').innerText;
+    if(targetID.includes("NO TARGET")) { alert("No mission data."); return; }
+    
+    const ephP = document.getElementById('ephPeriod').innerText;
+    const ephT = document.getElementById('ephT0').innerText;
+    
+    const content = `PILOT AI MISSION REPORT: ${targetID}
+DATE: ${new Date().toLocaleString()}
+----------------------------------
+[EPHEMERIS]
+Period: ${ephP}
+Epoch:  ${ephT}
+
+[DECISION]
+Classification: ${document.getElementById('finalDecision').innerText}
+Confidence:     ${document.getElementById('confText').innerText}
+Action:         ${document.getElementById('repAction').innerText}
+
+[ANALYSIS]
+${document.getElementById('reportContent').innerText.replace(/<[^>]*>/g, '')}
+`;
+    const blob = new Blob([content], { type: "text/plain" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `Mission_${targetID}.txt`;
+    a.click();
+}
+
+function resetUIForNextRun() {
+    document.getElementById('planetData').innerHTML = '<div class="flex items-center justify-center h-full opacity-30">Re-aligning sensors...</div>';
+    document.getElementById('finalDecision').innerText = "WAITING...";
+    document.getElementById('confBar').style.width = "0%";
+    document.getElementById('decisionCard').classList.remove('glow-active');
+    document.getElementById('decisionCard').classList.add('opacity-60', 'grayscale');
+    document.getElementById('actionProtocolCard').classList.add('hidden');
+    document.getElementById('reportContent').innerHTML = '<p class="italic text-slate-600">Awaiting data for analysis...</p>';
+    document.getElementById('ephPeriod').innerText = "--";
+    document.getElementById('ephT0').innerText = "--";
+    document.getElementById('ephStart').innerText = "--";
+    document.getElementById('ephDur').innerText = "--";
+    document.getElementById('telRA').innerText = "--";
+    document.getElementById('telDec').innerText = "--";
+}
+
+setInterval(() => {
+    const now = performance.now();
+    const secs = Math.floor(now / 1000);
+    const m = Math.floor(secs / 60);
+    const s = secs % 60;
+    document.getElementById('uptime').innerText = `00:${m<10?'0'+m:m}:${s<10?'0'+s:s}`;
+}, 1000);
+</script>
+</body>
+</html>
